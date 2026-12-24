@@ -1,0 +1,158 @@
+#if PostgreSQL && !os(Windows)
+    import Cardinal
+    import ISO_9075_2
+    import ISO_9075_3
+    import PostgreSQL
+    import PostgreSQL_SQL
+    import PostgreSQL_Test_Support
+    import SQL
+    import Testing
+    import Time
+    import Traffic
+    import Traffic_PostgreSQL
+
+    private let product = Traffic.Product("app")!
+
+    private let zone = Traffic.Zone("Europe/Amsterdam")!
+
+    private func text(_ query: ISO.`9075`.`2`.Fragment, on database: PostgreSQL.Database) async throws -> [String] {
+        try await database.write(transaction: .opened) { connection throws(ISO.`9075`.`3`.Error) in
+            try connection.fetchAll(query) { row throws(ISO.`9075`.`3`.Error) in
+                switch try row.value(at: 0) {
+                case .text(let value): value
+                default: ""
+                }
+            }
+        }
+    }
+
+    private func run(_ statements: [ISO.`9075`.`2`.Fragment], on database: PostgreSQL.Database) async throws {
+        try await database.write(transaction: .opened) { connection throws(ISO.`9075`.`3`.Error) in
+            for statement in statements {
+                _ = try connection.execute(statement)
+            }
+        }
+    }
+
+    private func entry(
+        _ kind: Traffic.Ledger.Kind,
+        _ channel: String,
+        count: Cardinal = 1,
+        cents: Int = 0,
+        currency: String = ""
+    ) -> Traffic.Ledger.Entry {
+        Traffic.Ledger.Entry(
+            at: Time.Instant(secondsSinceUnixEpoch: 1_793_577_600),
+            kind: kind,
+            channel: Traffic.Channel(channel)!,
+            currency: currency,
+            count: count,
+            cents: cents
+        )
+    }
+
+    @Suite(.postgreSQL())
+    struct `Traffic.Database Tests` {
+
+        private var database: PostgreSQL.Database { PostgreSQL.Test.Database.database }
+
+        private var counts: Traffic.Database { Traffic.Database(database, zone: zone) }
+
+        @Test
+        func `migrating makes the eight columns, and running it again changes nothing`() async throws {
+            try await counts.migrate(legacy: product)
+            try await counts.migrate(legacy: product)
+            let columns = try await text(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'event_count' ORDER BY ordinal_position",
+                on: database
+            )
+            #expect(columns == ["day", "product", "kind", "channel", "source", "currency", "n", "cents"])
+        }
+
+        @Test
+        func `the tables before event_count move into it once, each row by what it can say`() async throws {
+            try await run(
+                [
+                    "create table download_count (day date not null, path text not null, n integer not null, primary key (day, path))",
+                    """
+                    create table channel_count (day date not null, kind text not null check (kind in ('visit', 'download')),
+                        ref text not null, source text not null, n integer not null, primary key (day, kind, ref, source))
+                    """,
+                    "create table sale_count (day date not null, ref text not null, sales integer not null, primary key (day, ref))",
+                    "insert into download_count values ('2026-11-02', '/a/App-1.0.zip', 5), ('2026-11-02', '/a/appcast.xml', 3)",
+                    """
+                    insert into channel_count values ('2026-11-02', 'visit', '', '', 4), ('2026-11-02', 'visit', 'x', 'x.com', 2),
+                        ('2026-11-02', 'download', 'youtube', '', 2)
+                    """,
+                    "insert into sale_count values ('2026-11-02', '', 1)",
+                ],
+                on: database
+            )
+            try await counts.migrate(legacy: product)
+            try await counts.migrate(legacy: product)
+            let rows = try await text(
+                "SELECT kind || ' ' || channel || ' ' || source || ' ' || n FROM event_count ORDER BY 1",
+                on: database
+            )
+            #expect(
+                rows == [
+                    "download unknown  3", "download youtube  2", "update_check update  3", "visit untagged  4",
+                    "visit x x.com 2",
+                ]
+            )
+            let left = try await text(
+                "SELECT table_name FROM information_schema.tables WHERE table_name IN ('download_count', 'channel_count', 'sale_count')",
+                on: database
+            )
+            #expect(left.isEmpty)
+        }
+
+        @Test
+        func `a count adds to today's row and its pair is known`() async throws {
+            try await counts.migrate()
+            let event = Traffic.Event(
+                product: product,
+                kind: .visit,
+                channel: Traffic.Channel("x")!,
+                source: Traffic.Source(referer: "https://x.com/", site: "example.org")
+            )
+            try await counts.count(event)
+            try await counts.count(event)
+            let pairs = try await counts.pairs()
+            #expect(pairs == [Traffic.Pair(channel: "x", source: "x.com")])
+            let visits = try await text(
+                "SELECT visits || ' ' || visits_today FROM stats WHERE channel = 'x' AND product = 'app'",
+                on: database
+            )
+            #expect(visits == ["2 2"])
+        }
+
+        @Test
+        func `a rebuild replaces the money counts and checks revenue against the ledger`() async throws {
+            try await counts.migrate()
+            try await counts.count(Traffic.Event(product: product, kind: .activation, channel: .app))
+            let ledger = Traffic.Ledger(entries: [
+                entry(.checkout, "x"), entry(.checkout, "x"), entry(.sale, "x", cents: 1800, currency: "eur"),
+                entry(.refund, "x", cents: -1900, currency: "eur"), entry(.sale, "test-flow", cents: -100, currency: "eur"),
+                entry(.fee, "stripe", count: 0, cents: -300, currency: "eur"),
+            ])
+            try await counts.rebuild(product, from: ledger)
+            let second = try await counts.rebuild(product, from: ledger)
+            #expect(second.isReconciled, "\(second.note)")
+            let stats = try await text(
+                "SELECT checkouts || ' ' || sales || ' ' || refunds || ' ' || activations FROM stats WHERE channel IS NULL",
+                on: database
+            )
+            #expect(stats == ["2 0 1 1"])
+            let revenue = try await text(
+                "SELECT net_cents::text FROM revenue WHERE channel IS NULL AND product = 'app'",
+                on: database
+            )
+            #expect(revenue == ["-500"])
+            let noted = try await counts.rebuild(product, from: Traffic.Ledger(entries: ledger.entries, note: "other charges"))
+            #expect(!noted.isReconciled)
+            let sync = try await text("SELECT reconciled::text || ' ' || note FROM sync WHERE product = 'app'", on: database)
+            #expect(sync == ["false other charges"])
+        }
+    }
+#endif
