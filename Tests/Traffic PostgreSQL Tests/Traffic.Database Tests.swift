@@ -154,5 +154,28 @@
             let sync = try await text("SELECT reconciled::text || ' ' || note FROM sync WHERE product = 'app'", on: database)
             #expect(sync == ["false other charges"])
         }
+
+        @Test(arguments: [(nil, "app sales"), ("shared", "shared")] as [(String?, String)])
+        func `a rebuild holds the lock it is given, or else its product's`(lock: String?, name: String) async throws {
+            try await counts.migrate()
+            try await run(
+                [
+                    "create table held (matches boolean not null)",
+                    """
+                    create function note_lock() returns trigger language plpgsql as $$
+                    begin
+                        insert into held select objid::bigint = hashtext(\(text: name))::bigint & 4294967295
+                        from pg_locks where locktype = 'advisory' and pid = pg_backend_pid();
+                        return new;
+                    end
+                    $$
+                    """,
+                    "create trigger note_lock before insert on sync for each row execute function note_lock()",
+                ],
+                on: database
+            )
+            try await counts.rebuild(product, from: Traffic.Ledger(entries: []), lock: lock)
+            #expect(try await text("SELECT matches::text FROM held", on: database) == ["true"])
+        }
     }
 #endif

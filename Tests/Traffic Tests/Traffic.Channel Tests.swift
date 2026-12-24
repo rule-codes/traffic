@@ -16,6 +16,11 @@ struct `Traffic.Channel Tests` {
         #expect(Traffic.Channel(query: query) == nil)
     }
 
+    @Test(arguments: [("x", "x"), ("direct", "untagged"), ("a&ref=b", nil), ("", nil)] as [(String, String?)])
+    func `a reference that a checkout carries names its channel`(reference: String, slug: String?) {
+        #expect(Traffic.Channel(reference: reference)?.slug == slug)
+    }
+
     @Test(arguments: [
         ("https://news.ycombinator.com/item?id=1", "news.ycombinator.com"),
         ("https://www.reddit.com/r/swift/", "reddit.com"),

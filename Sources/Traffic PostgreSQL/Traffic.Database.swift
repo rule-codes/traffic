@@ -36,10 +36,11 @@
         @discardableResult
         public func rebuild(
             _ product: Traffic.Product,
-            from ledger: Traffic.Ledger
+            from ledger: Traffic.Ledger,
+            lock: String? = nil
         ) async throws(ISO.`9075`.`3`.Error) -> Traffic.Reconciliation {
             let zone = zone.name
-            let lock = "\(product.slug) sales"
+            let lock = lock ?? "\(product.slug) sales"
             return try await database.write(transaction: .opened) { connection throws(ISO.`9075`.`3`.Error) in
                 _ = try connection.execute("SELECT pg_advisory_xact_lock(hashtext(\(lock)))")
                 _ = try connection.execute(

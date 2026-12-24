@@ -26,6 +26,8 @@ extension Traffic.Channel {
 
     public static var stripe: Self { Self(known: "stripe") }
 
+    public static var test: Self { Self(known: "test") }
+
     public static var overflow: Self { Self(known: "overflow") }
 
     public var isOwn: Bool {
@@ -35,14 +37,17 @@ extension Traffic.Channel {
     public init?(query: some StringProtocol) {
         for field in query.split(separator: "&") {
             guard field.hasPrefix("ref="), field.utf8.count > 4 else { continue }
-            let value = field.dropFirst(4)
-            if value.utf8.elementsEqual("direct".utf8) {
-                self = .untagged
-            } else {
-                self.init(value)
-            }
+            self.init(reference: field.dropFirst(4))
             return
         }
         return nil
+    }
+
+    public init?(reference: some StringProtocol) {
+        if reference.utf8.elementsEqual("direct".utf8) {
+            self = .untagged
+        } else {
+            self.init(reference)
+        }
     }
 }
