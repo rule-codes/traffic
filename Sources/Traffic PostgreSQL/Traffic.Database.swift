@@ -1,5 +1,6 @@
 #if PostgreSQL && !os(Windows)
     import Cardinal
+    import ISO_4217
     import ISO_9075_2
     public import ISO_9075_3
     public import PostgreSQL
@@ -50,7 +51,7 @@
                     _ = try connection.execute(
                         """
                         INSERT INTO event_count (day, product, kind, channel, source, currency, n, cents)
-                        VALUES ((to_timestamp(\(Int(entry.at.seconds))) AT TIME ZONE \(text: zone))::date, \(product.slug), \(entry.kind.rawValue), \(entry.channel.slug), '', \(entry.currency), \(Int(clamping: entry.count)), \(entry.cents))
+                        VALUES ((to_timestamp(\(Int(entry.at.seconds))) AT TIME ZONE \(text: zone))::date, \(product.slug), \(entry.kind.rawValue), \(entry.channel.slug), '', \(entry.currency?.value.lowercased() ?? ""), \(Int(clamping: entry.count)), \(entry.cents))
                         ON CONFLICT (day, product, kind, channel, source, currency)
                         DO UPDATE SET n = event_count.n + excluded.n, cents = event_count.cents + excluded.cents
                         """
@@ -62,7 +63,11 @@
                     guard case .text(let currency) = try row.value(at: 0), case .int(let cents) = try row.value(at: 1) else {
                         throw ISO.`9075`.`3`.Error.decoding("a revenue row is no currency and number")
                     }
-                    return (currency, Int(cents))
+                    do throws(ISO.`4217`.Code.Error) {
+                        return (try ISO.`4217`.Code(currency), Int(cents))
+                    } catch {
+                        throw ISO.`9075`.`3`.Error.decoding("a revenue row is no currency and number")
+                    }
                 }
                 var note = ledger.note
                 let totals = Dictionary(uniqueKeysWithValues: viewed)

@@ -1,5 +1,6 @@
 #if PostgreSQL && !os(Windows)
     import Cardinal
+    import ISO_4217
     import ISO_9075_2
     import ISO_9075_3
     import PostgreSQL
@@ -39,7 +40,7 @@
         _ channel: String,
         count: Cardinal = 1,
         cents: Int = 0,
-        currency: String = ""
+        currency: ISO.`4217`.Code? = nil
     ) -> Traffic.Ledger.Entry {
         Traffic.Ledger.Entry(
             at: Time.Instant(secondsSinceUnixEpoch: 1_793_577_600),
@@ -131,10 +132,11 @@
         func `a rebuild replaces the money counts and checks revenue against the ledger`() async throws {
             try await counts.migrate()
             try await counts.count(Traffic.Event(product: product, kind: .activation, channel: .app))
+            let eur = try ISO.`4217`.Code("eur")
             let ledger = Traffic.Ledger(entries: [
-                entry(.checkout, "x"), entry(.checkout, "x"), entry(.sale, "x", cents: 1800, currency: "eur"),
-                entry(.refund, "x", cents: -1900, currency: "eur"), entry(.sale, "test-flow", cents: -100, currency: "eur"),
-                entry(.fee, "stripe", count: 0, cents: -300, currency: "eur"),
+                entry(.checkout, "x"), entry(.checkout, "x"), entry(.sale, "x", cents: 1800, currency: eur),
+                entry(.refund, "x", cents: -1900, currency: eur), entry(.sale, "test-flow", cents: -100, currency: eur),
+                entry(.fee, "stripe", count: 0, cents: -300, currency: eur),
             ])
             try await counts.rebuild(product, from: ledger)
             let second = try await counts.rebuild(product, from: ledger)
@@ -145,10 +147,10 @@
             )
             #expect(stats == ["2 0 1 1"])
             let revenue = try await text(
-                "SELECT net_cents::text FROM revenue WHERE channel IS NULL AND product = 'app'",
+                "SELECT currency || ' ' || net_cents FROM revenue WHERE channel IS NULL AND product = 'app'",
                 on: database
             )
-            #expect(revenue == ["-500"])
+            #expect(revenue == ["eur -500"])
             let noted = try await counts.rebuild(product, from: Traffic.Ledger(entries: ledger.entries, note: "other charges"))
             #expect(!noted.isReconciled)
             let sync = try await text("SELECT reconciled::text || ' ' || note FROM sync WHERE product = 'app'", on: database)

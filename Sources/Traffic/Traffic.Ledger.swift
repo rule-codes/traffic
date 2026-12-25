@@ -1,3 +1,5 @@
+public import ISO_4217
+
 extension Traffic {
     public struct Ledger: Sendable {
         public let entries: [Entry]
@@ -12,10 +14,10 @@ extension Traffic {
 }
 
 extension Traffic.Ledger {
-    public var totals: [String: Int] {
+    public var totals: [ISO.`4217`.Code: Int] {
         entries.reduce(into: [:]) { totals, entry in
-            if !entry.currency.isEmpty {
-                totals[entry.currency, default: 0] += entry.cents
+            if let currency = entry.currency {
+                totals[currency, default: 0] += entry.cents
             }
         }
     }
