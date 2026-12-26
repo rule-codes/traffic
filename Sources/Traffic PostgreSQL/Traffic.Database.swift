@@ -1,6 +1,7 @@
 #if PostgreSQL && !os(Windows)
     import Cardinal
     import ISO_4217
+    import Money
     import ISO_9075_2
     public import ISO_9075_3
     public import PostgreSQL
@@ -48,10 +49,17 @@
                     "DELETE FROM event_count WHERE product = \(product.slug) AND kind IN ('checkout', 'abandoned', 'sale', 'refund', 'fee')"
                 )
                 for entry in ledger.entries {
+                    var cents = 0
+                    if let money = entry.money {
+                        guard let units = money.minorUnits else {
+                            throw ISO.`9075`.`3`.Error.execution("an amount of \(money.currency.value) is no whole number of its minor unit")
+                        }
+                        cents = Int(units)
+                    }
                     _ = try connection.execute(
                         """
                         INSERT INTO event_count (day, product, kind, channel, source, currency, n, cents)
-                        VALUES ((to_timestamp(\(Int(entry.at.seconds))) AT TIME ZONE \(text: zone))::date, \(product.slug), \(entry.kind.rawValue), \(entry.channel.slug), '', \(entry.currency?.value.lowercased() ?? ""), \(Int(clamping: entry.count)), \(entry.cents))
+                        VALUES ((to_timestamp(\(Int(entry.at.seconds))) AT TIME ZONE \(text: zone))::date, \(product.slug), \(entry.kind.rawValue), \(entry.channel.slug), '', \(entry.money?.currency.value.lowercased() ?? ""), \(Int(clamping: entry.count)), \(cents))
                         ON CONFLICT (day, product, kind, channel, source, currency)
                         DO UPDATE SET n = event_count.n + excluded.n, cents = event_count.cents + excluded.cents
                         """
@@ -63,16 +71,27 @@
                     guard case .text(let currency) = try row.value(at: 0), case .int(let cents) = try row.value(at: 1) else {
                         throw ISO.`9075`.`3`.Error.decoding("a revenue row is no currency and number")
                     }
+                    let code: ISO.`4217`.Code
                     do throws(ISO.`4217`.Code.Error) {
-                        return (try ISO.`4217`.Code(currency), Int(cents))
+                        code = try ISO.`4217`.Code(currency)
                     } catch {
                         throw ISO.`9075`.`3`.Error.decoding("a revenue row is no currency and number")
                     }
+                    guard let money = Money(minorUnits: Int64(cents), currency: code) else {
+                        throw ISO.`9075`.`3`.Error.decoding("a revenue row is in a currency without a minor unit")
+                    }
+                    return (code, money)
                 }
                 var note = ledger.note
                 let totals = Dictionary(uniqueKeysWithValues: viewed)
-                if totals != ledger.totals {
-                    let difference = "revenue \(totals) is not the ledger's \(ledger.totals)"
+                let expected: [ISO.`4217`.Code: Money]
+                do throws(Money.Error) {
+                    expected = try ledger.totals
+                } catch {
+                    throw ISO.`9075`.`3`.Error.execution("the ledger's amounts cannot be added")
+                }
+                if totals != expected {
+                    let difference = "revenue \(totals.compactMapValues(\.minorUnits)) is not the ledger's \(expected.compactMapValues(\.minorUnits))"
                     note = note.isEmpty ? difference : note + "; " + difference
                 }
                 _ = try connection.execute(

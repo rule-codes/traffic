@@ -1,5 +1,5 @@
 public import Cardinal
-public import ISO_4217
+public import Money
 public import Time
 
 extension Traffic.Ledger {
@@ -10,26 +10,22 @@ extension Traffic.Ledger {
 
         public let channel: Traffic.Channel
 
-        public let currency: ISO.`4217`.Code?
-
         public let count: Cardinal
 
-        public let cents: Int
+        public let money: Money?
 
         public init(
             at: Time.Instant,
             kind: Traffic.Ledger.Kind,
             channel: Traffic.Channel,
-            currency: ISO.`4217`.Code? = nil,
             count: Cardinal,
-            cents: Int = 0
+            money: Money? = nil
         ) {
             self.at = at
             self.kind = kind
             self.channel = channel
-            self.currency = currency
             self.count = count
-            self.cents = cents
+            self.money = money
         }
     }
 }

@@ -3,6 +3,7 @@
     import ISO_4217
     import ISO_9075_2
     import ISO_9075_3
+    import Money
     import PostgreSQL
     import PostgreSQL_SQL
     import PostgreSQL_Test_Support
@@ -39,16 +40,14 @@
         _ kind: Traffic.Ledger.Kind,
         _ channel: String,
         count: Cardinal = 1,
-        cents: Int = 0,
-        currency: ISO.`4217`.Code? = nil
+        money: Money? = nil
     ) -> Traffic.Ledger.Entry {
         Traffic.Ledger.Entry(
             at: Time.Instant(secondsSinceUnixEpoch: 1_793_577_600),
             kind: kind,
             channel: Traffic.Channel(channel)!,
-            currency: currency,
             count: count,
-            cents: cents
+            money: money
         )
     }
 
@@ -133,10 +132,11 @@
             try await counts.migrate()
             try await counts.count(Traffic.Event(product: product, kind: .activation, channel: .app))
             let eur = try ISO.`4217`.Code("eur")
+            func euros(_ cents: Int64) -> Money? { Money(minorUnits: cents, currency: eur) }
             let ledger = Traffic.Ledger(entries: [
-                entry(.checkout, "x"), entry(.checkout, "x"), entry(.sale, "x", cents: 1800, currency: eur),
-                entry(.refund, "x", cents: -1900, currency: eur), entry(.sale, "test-flow", cents: -100, currency: eur),
-                entry(.fee, "stripe", count: 0, cents: -300, currency: eur),
+                entry(.checkout, "x"), entry(.checkout, "x"), entry(.sale, "x", money: euros(1800)),
+                entry(.refund, "x", money: euros(-1900)), entry(.sale, "test-flow", money: euros(-100)),
+                entry(.fee, "stripe", count: 0, money: euros(-300)),
             ])
             try await counts.rebuild(product, from: ledger)
             let second = try await counts.rebuild(product, from: ledger)

@@ -1,4 +1,5 @@
 public import ISO_4217
+public import Money
 
 extension Traffic {
     public struct Ledger: Sendable {
@@ -14,11 +15,13 @@ extension Traffic {
 }
 
 extension Traffic.Ledger {
-    public var totals: [ISO.`4217`.Code: Int] {
-        entries.reduce(into: [:]) { totals, entry in
-            if let currency = entry.currency {
-                totals[currency, default: 0] += entry.cents
+    public var totals: [ISO.`4217`.Code: Money] {
+        get throws(Money.Error) {
+            var totals: [ISO.`4217`.Code: Money] = [:]
+            for money in entries.compactMap(\.money) {
+                totals[money.currency] = try totals[money.currency]?.adding(money) ?? money
             }
+            return totals
         }
     }
 }
