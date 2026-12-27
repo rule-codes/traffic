@@ -29,11 +29,10 @@ extension Traffic.Visitor {
     }
 
     private static func holds(_ text: String, _ word: String) -> Bool {
-        var start = text.utf8.startIndex
-        while start != text.utf8.endIndex {
-            if text.utf8[start...].starts(with: word.utf8) { return true }
-            text.utf8.formIndex(after: &start)
-        }
+        var rest = Substring(text).utf8
+        repeat {
+            if rest.starts(with: word.utf8) { return true }
+        } while rest.popFirst() != nil
         return false
     }
 }

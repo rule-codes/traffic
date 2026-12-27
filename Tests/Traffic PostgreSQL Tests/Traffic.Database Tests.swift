@@ -174,6 +174,82 @@
             #expect(reconciliation.note.contains("1800"))
         }
 
+        @Test
+        func `revenue that is stored under two spellings of a currency is one amount`() async throws {
+            try await counts.migrate()
+            try await run(
+                [
+                    """
+                    insert into event_count values ('2026-11-02', 'app', 'visit', 'x', '', 'eur', 1, 100),
+                        ('2026-11-02', 'app', 'visit', 'x', '', 'EUR', 1, 200)
+                    """
+                ],
+                on: database
+            )
+            let reconciliation = try await counts.rebuild(product, from: Traffic.Ledger(entries: [], note: "other charges"))
+            #expect(!reconciliation.isReconciled)
+            #expect(reconciliation.note.hasPrefix("other charges; revenue "))
+            #expect(reconciliation.note.contains("300"))
+        }
+
+        @Test
+        func `a channel that is stored as no text is refused`() async throws {
+            try await run(
+                [
+                    "create table event_count (day date not null, channel integer not null, source text not null)",
+                    "insert into event_count values ((now() at time zone 'Europe/Amsterdam')::date, 1, '')",
+                ],
+                on: database
+            )
+            await #expect(throws: ISO.`9075`.`3`.Error.decoding("a channel or a source is no text")) { try await counts.pairs() }
+        }
+
+        @Test(arguments: [
+            ("e1x", "1", "a revenue row is no currency and number"),
+            ("eur", "null", "a revenue row is no currency and number"),
+            ("xau", "1", "a revenue row is in a currency without a minor unit"),
+        ])
+        func `revenue that is no amount of a currency is refused`(currency: String, cents: String, reason: String) async throws {
+            try await counts.migrate()
+            try await run(
+                [
+                    "drop view revenue",
+                    """
+                    create view revenue as
+                    select 'app' as product, null::text as channel, \(text: currency) as currency, nullif(\(text: cents), 'null')::int as net_cents
+                    """,
+                ],
+                on: database
+            )
+            await #expect(throws: ISO.`9075`.`3`.Error.decoding(reason)) {
+                try await counts.rebuild(product, from: Traffic.Ledger(entries: []))
+            }
+        }
+
+        @Test
+        func `an amount that is no whole number of its minor unit is refused, and nothing is stored`() async throws {
+            try await counts.migrate()
+            let cent = try #require(Money(minorUnits: 1, currency: try ISO.`4217`.Code("eur")))
+            let split = try Money(amount: cent.amount, currency: try ISO.`4217`.Code("jpy"))
+            await #expect(throws: ISO.`9075`.`3`.Error.execution("an amount of JPY is no whole number of its minor unit")) {
+                try await counts.rebuild(product, from: Traffic.Ledger(entries: [entry(.checkout, "x"), entry(.sale, "x", money: split)]))
+            }
+            #expect(try await text("SELECT kind FROM event_count", on: database).isEmpty)
+        }
+
+        @Test
+        func `a ledger whose amounts cannot be added exactly is refused`() async throws {
+            var amount = try #require(Money(minorUnits: .max, currency: try ISO.`4217`.Code("eur")))
+            var isExact = true
+            while isExact {
+                do throws(Money.Error) { amount = try amount.adding(amount) } catch { isExact = false }
+            }
+            let ledger = Traffic.Ledger(entries: [entry(.sale, "x", money: amount), entry(.sale, "x", money: amount)])
+            await #expect(throws: ISO.`9075`.`3`.Error.execution("the ledger's amounts cannot be added")) {
+                try await counts.rebuild(product, from: ledger)
+            }
+        }
+
         @Test(arguments: [(nil, "app sales"), ("shared", "shared")] as [(String?, String)])
         func `a rebuild holds the lock it is given, or else its product's`(lock: String?, name: String) async throws {
             try await counts.migrate()

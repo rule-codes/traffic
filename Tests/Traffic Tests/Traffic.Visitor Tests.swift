@@ -21,7 +21,7 @@ struct `Traffic.Visitor Tests` {
 
     @Test(arguments: [
         "Twitterbot/1.0", "Mozilla/5.0 (compatible; Bluesky Cardyb/1.1; +mailto:support@bsky.app)",
-        "facebookexternalhit/1.1", "Mozilla/5.0 (compatible; Googlebot/2.1)", "curl/8.7.1", "python-requests/2.32", "",
+        "facebookexternalhit/1.1", "Mozilla/5.0 (compatible; Googlebot/2.1)", "curl/8.7.1", "python-requests/2.32", "an agent named bot", "",
     ])
     func `a bot, a link preview or a tool is no person`(agent: String) {
         #expect(!Traffic.Visitor(Self.headers([("User-Agent", agent)])).isPerson)

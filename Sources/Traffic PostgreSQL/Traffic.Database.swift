@@ -43,6 +43,12 @@
         ) async throws(ISO.`9075`.`3`.Error) -> Traffic.Reconciliation {
             let zone = zone.name
             let lock = lock ?? "\(product.slug) sales"
+            let expected: [ISO.`4217`.Code: Money]
+            do throws(Money.Error) {
+                expected = try ledger.totals
+            } catch {
+                throw ISO.`9075`.`3`.Error.execution("the ledger's amounts cannot be added")
+            }
             return try await database.write(transaction: .opened) { connection throws(ISO.`9075`.`3`.Error) in
                 _ = try connection.execute("SELECT pg_advisory_xact_lock(hashtext(\(lock)))")
                 _ = try connection.execute(
@@ -66,7 +72,10 @@
                     )
                 }
                 let viewed = try connection.fetchAll(
-                    "SELECT currency, net_cents FROM revenue WHERE product = \(product.slug) AND channel IS NULL"
+                    """
+                    SELECT upper(currency), sum(net_cents)::bigint FROM revenue
+                    WHERE product = \(product.slug) AND channel IS NULL GROUP BY 1
+                    """
                 ) { row throws(ISO.`9075`.`3`.Error) in
                     guard case .text(let currency) = try row.value(at: 0), case .int(let cents) = try row.value(at: 1) else {
                         throw ISO.`9075`.`3`.Error.decoding("a revenue row is no currency and number")
@@ -80,16 +89,13 @@
                     guard let money = Money(minorUnits: Int64(cents), currency: code) else {
                         throw ISO.`9075`.`3`.Error.decoding("a revenue row is in a currency without a minor unit")
                     }
-                    return (code, money)
+                    return money
+                }
+                var totals: [ISO.`4217`.Code: Money] = [:]
+                for money in viewed {
+                    totals[money.currency] = money
                 }
                 var note = ledger.note
-                let totals = Dictionary(uniqueKeysWithValues: viewed)
-                let expected: [ISO.`4217`.Code: Money]
-                do throws(Money.Error) {
-                    expected = try ledger.totals
-                } catch {
-                    throw ISO.`9075`.`3`.Error.execution("the ledger's amounts cannot be added")
-                }
                 if totals != expected {
                     let difference = "revenue \(totals.compactMapValues(\.minorUnits)) is not the ledger's \(expected.compactMapValues(\.minorUnits))"
                     note = note.isEmpty ? difference : note + "; " + difference

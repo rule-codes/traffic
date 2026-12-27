@@ -26,28 +26,27 @@ extension Traffic.Queue {
     ) async where Timer.Duration == Duration {
         var pairs: Traffic.Pairs?
         var readAt: Timer.Instant?
-        while true {
-            let next: Traffic.Event?
-            do throws(Async.Channel<Traffic.Event, Never>.Interruption) {
-                next = try await receiver.next()
-            } catch {
-                return
-            }
-            guard let event = next else { return }
-            do throws(Store.Failure) {
-                let now = clock.now
-                if pairs == nil || readAt.map({ $0.duration(to: now) > refresh }) != false {
-                    pairs = Traffic.Pairs(cap: cap, known: try await store.pairs())
-                    readAt = now
+        do throws(Async.Channel<Traffic.Event, Never>.Interruption) {
+            while let event = try await receiver.next() {
+                do throws(Store.Failure) {
+                    let now = clock.now
+                    var admitting: Traffic.Pairs
+                    if let pairs, let readAt, readAt.duration(to: now) <= refresh {
+                        admitting = pairs
+                    } else {
+                        admitting = Traffic.Pairs(cap: cap, known: try await store.pairs())
+                        readAt = now
+                    }
+                    let admitted = admitting.admit(event)
+                    pairs = admitting
+                    try await store.count(admitted)
+                } catch {
+                    report(error)
+                    pairs = nil
                 }
-                guard var admitting = pairs else { continue }
-                let admitted = admitting.admit(event)
-                pairs = admitting
-                try await store.count(admitted)
-            } catch {
-                report(error)
-                pairs = nil
             }
+        } catch {
+            return
         }
     }
 }

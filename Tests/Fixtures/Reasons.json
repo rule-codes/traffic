@@ -1,0 +1,16 @@
+[
+  {
+    "place": "Sources/Traffic/Traffic.Limit.swift admits call",
+    "digest": "8ef6ee05b6c2be3a-16e9b12e4a6c6c4f",
+    "claim": "precondition",
+    "reason": "The instants must be ones whose distance the caller's own type can count, and the instant at which a refused caller is admitted again must have a value in it: InstantProtocol fixes duration(to:) and advanced(by:), which can neither throw nor return nothing. Exit tests hold both boundaries.",
+    "writer": 10092
+  },
+  {
+    "place": "Sources/Traffic/Traffic.Queue.swift run index",
+    "digest": "272cddd546fcd2ac-fbf62b2d7e2be32f",
+    "claim": "precondition",
+    "reason": "Both instants are readings of the one clock the caller gives, whose distance its own type must be able to count: InstantProtocol fixes duration(to:), which can neither throw nor return nothing. An exit test holds the boundary.",
+    "writer": 10092
+  }
+]

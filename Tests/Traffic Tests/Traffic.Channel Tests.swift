@@ -6,6 +6,7 @@ struct `Traffic.Channel Tests` {
 
     @Test(arguments: [
         ("ref=swift-forums", "swift-forums"), ("a=1&ref=x", "x"), ("ref=direct", "untagged"), ("ref=test-flow", "test-flow"),
+        ("ref=&ref=x", "x"),
     ])
     func `a query names its channel by ref`(query: String, slug: String) {
         #expect(Traffic.Channel(query: query)?.slug == slug)
@@ -39,6 +40,9 @@ struct `Traffic.Channel Tests` {
         ("https://news.ycombinator.com/item?id=1", "news.ycombinator.com"),
         ("https://www.reddit.com/r/swift/", "reddit.com"),
         ("https://example.org/page/?ref=x", ""),
+        ("https://my-site.example/", "my-site.example"),
+        ("https://my_site.example/", ""),
+        ("http://192.0.2.1/page", "192.0.2.1"),
         ("http://[", ""),
         ("not a url", ""),
     ])
@@ -49,5 +53,15 @@ struct `Traffic.Channel Tests` {
     @Test
     func `no referer is no source`() {
         #expect(Traffic.Source(referer: nil, site: "example.org") == .none)
+    }
+
+    @Test(arguments: [("app", true), ("my-app-2", true), ("", false), ("App", false), ("a b", false)])
+    func `a product is named by a slug`(name: String, isSlug: Bool) {
+        #expect(Traffic.Product(name)?.slug == (isSlug ? name : nil))
+    }
+
+    @Test(arguments: [("Europe/Amsterdam", true), ("Etc/GMT+1", true), ("", false), ("Europe/'Amsterdam", false)])
+    func `a zone is named by the characters of a zone's name`(name: String, isZone: Bool) {
+        #expect(Traffic.Zone(name)?.name == (isZone ? name : nil))
     }
 }

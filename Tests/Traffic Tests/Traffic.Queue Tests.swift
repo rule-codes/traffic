@@ -1,4 +1,5 @@
 import Cardinal
+import Synchronization
 import Testing
 import Traffic
 
@@ -10,13 +11,17 @@ private actor Memory: Traffic.Store {
     var known: [Traffic.Pair]
     var counted: [Traffic.Event] = []
     var failing: Int
+    var reads = 0
 
     init(known: [Traffic.Pair] = [], failing: Int = 0) {
         self.known = known
         self.failing = failing
     }
 
-    func pairs() throws(Refused) -> [Traffic.Pair] { known }
+    func pairs() throws(Refused) -> [Traffic.Pair] {
+        reads += 1
+        return known
+    }
 
     func count(_ event: Traffic.Event) throws(Refused) {
         if failing > 0 {
@@ -25,6 +30,20 @@ private actor Memory: Traffic.Store {
         }
         counted.append(event)
     }
+}
+
+private final class Readings: Clock {
+    let left: Mutex<[Moment]>
+
+    init(_ readings: [Moment]) {
+        self.left = Mutex(readings.reversed())
+    }
+
+    var now: Moment { left.withLock { $0.popLast() } ?? Moment(.zero) }
+
+    var minimumResolution: Duration { .zero }
+
+    func sleep(until deadline: Moment, tolerance: Duration?) {}
 }
 
 @Suite
@@ -73,4 +92,38 @@ struct `Traffic.Queue Tests` {
         let counted = await store.counted.map { [$0.channel.slug, $0.source.name] }
         #expect(counted == [["x", ""], ["z", ""], ["overflow", ""], ["overflow", ""], ["untagged", ""], ["z", ""]])
     }
+
+    @Test
+    func `the known pairs are read once, and again only when they are older than the refresh`() async {
+        let store = Memory()
+        let events = [Self.event("x"), Self.event("y"), Self.event("z")]
+        await Self.queue(of: events)
+            .run(into: store, refresh: .seconds(10), clock: Readings([Moment(.zero), Moment(.seconds(10)), Moment(.seconds(11))])) { _ in }
+        #expect(await store.reads == 2)
+        #expect(await store.counted.count == 3)
+    }
+
+    @Test
+    func `after a refused count, which is reported, the known pairs are read again`() async {
+        let store = Memory(failing: 1)
+        let reported = Mutex<[Refused]>([])
+        await Self.queue(of: [Self.event("x"), Self.event("y"), Self.event("z")])
+            .run(into: store, clock: Readings([])) { error in reported.withLock { $0.append(error) } }
+        #expect(reported.withLock { $0 } == [.refused])
+        #expect(await store.reads == 2)
+    }
+
+    #if os(macOS) || os(Linux) || os(Windows)
+        @Test
+        func `two readings of the clock are as far apart as a duration can say, and no further`() async {
+            let store = Memory()
+            await Self.queue(of: [Self.event("x"), Self.event("y")])
+                .run(into: store, clock: Readings([Moment(.zero), .last])) { _ in }
+            #expect(await store.reads == 2)
+            await #expect(processExitsWith: .failure) {
+                await Self.queue(of: [Self.event("x"), Self.event("y")])
+                    .run(into: Memory(), clock: Readings([.first, Moment(.zero)])) { _ in }
+            }
+        }
+    #endif
 }
