@@ -25,3 +25,6 @@ extension Traffic.Ledger {
         }
     }
 }
+
+extension Traffic.Ledger: Swift.Equatable {}
+extension Traffic.Ledger: Swift.Hashable {}

@@ -30,3 +30,6 @@ extension Traffic.Pairs {
         )
     }
 }
+
+extension Traffic.Pairs: Swift.Equatable {}
+extension Traffic.Pairs: Swift.Hashable {}

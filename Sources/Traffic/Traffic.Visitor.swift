@@ -37,3 +37,6 @@ extension Traffic.Visitor {
         return false
     }
 }
+
+extension Traffic.Visitor: Swift.Equatable {}
+extension Traffic.Visitor: Swift.Hashable {}
