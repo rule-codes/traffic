@@ -22,6 +22,20 @@ struct `Traffic.Channel Tests` {
     }
 
     @Test(arguments: [
+        (Traffic.Channel.untagged, "untagged", true), (.unknown, "unknown", true), (.update, "update", true),
+        (.homebrew, "homebrew", true), (.app, "app", false), (.stripe, "stripe", false), (.test, "test", false),
+        (.overflow, "overflow", false),
+    ])
+    func `a named channel has its slug, and four of them are the site's own`(
+        channel: Traffic.Channel,
+        slug: String,
+        isOwn: Bool
+    ) {
+        #expect(channel.slug == slug)
+        #expect(channel.isOwn == isOwn)
+    }
+
+    @Test(arguments: [
         ("https://news.ycombinator.com/item?id=1", "news.ycombinator.com"),
         ("https://www.reddit.com/r/swift/", "reddit.com"),
         ("https://example.org/page/?ref=x", ""),

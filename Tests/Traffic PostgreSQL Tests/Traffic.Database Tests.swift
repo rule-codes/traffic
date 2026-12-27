@@ -157,6 +157,23 @@
             #expect(sync == ["false other charges"])
         }
 
+        @Test
+        func `a rebuild names revenue that the ledger does not hold`() async throws {
+            try await counts.migrate()
+            try await run(
+                ["insert into event_count values ('2026-11-02', 'app', 'visit', 'x', '', 'eur', 1, 100)"],
+                on: database
+            )
+            let eur = try ISO.`4217`.Code("eur")
+            let ledger = Traffic.Ledger(entries: [entry(.sale, "x", money: Money(minorUnits: 1800, currency: eur))])
+            let reconciliation = try await counts.rebuild(product, from: ledger)
+            #expect(!reconciliation.isReconciled)
+            #expect(reconciliation.note.hasPrefix("revenue "))
+            #expect(reconciliation.note.contains("1900"))
+            #expect(reconciliation.note.contains("is not the ledger's"))
+            #expect(reconciliation.note.contains("1800"))
+        }
+
         @Test(arguments: [(nil, "app sales"), ("shared", "shared")] as [(String?, String)])
         func `a rebuild holds the lock it is given, or else its product's`(lock: String?, name: String) async throws {
             try await counts.migrate()
