@@ -29,6 +29,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/iso-9075-3", branch: "main", traits: ["Interface"]),
         .package(url: "https://github.com/rule-codes/money", branch: "main"),
         .package(url: "https://github.com/rule-codes/postgresql", branch: "main", traits: ["Socket"]),
+        .package(url: "https://github.com/rule-codes/product", branch: "main", traits: ["Macro"]),
         .package(url: "https://github.com/rule-codes/sql", branch: "main"),
         .package(url: "https://github.com/rule-codes/throttle", branch: "main"),
         .package(url: "https://github.com/rule-codes/time", branch: "main"),
@@ -44,6 +45,7 @@ let package = Package(
                 .product(name: "IETF RFC 9110", package: "ietf-rfc-9110"),
                 .product(name: "ISO 4217", package: "iso-4217"),
                 .product(name: "Money", package: "money"),
+                .product(name: "Product Macro", package: "product"),
                 .product(name: "Throttle", package: "throttle"),
                 .product(name: "Time", package: "time"),
             ]

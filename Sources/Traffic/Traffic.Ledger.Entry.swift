@@ -1,8 +1,10 @@
 public import Cardinal
 public import Money
+import Product_Macro
 public import Time
 
 extension Traffic.Ledger {
+    @Memberwise
     public struct Entry: Hashable, Sendable {
         public let at: Time.Instant
 
@@ -12,20 +14,6 @@ extension Traffic.Ledger {
 
         public let count: Cardinal
 
-        public let money: Money?
-
-        public init(
-            at: Time.Instant,
-            kind: Traffic.Ledger.Kind,
-            channel: Traffic.Channel,
-            count: Cardinal,
-            money: Money? = nil
-        ) {
-            self.at = at
-            self.kind = kind
-            self.channel = channel
-            self.count = count
-            self.money = money
-        }
+        @Default(nil) public let money: Money?
     }
 }
