@@ -54,9 +54,9 @@
     @Suite(.postgreSQL())
     struct `Traffic.Database Tests` {
 
-        private var database: PostgreSQL.Database { PostgreSQL.Test.Database.database }
+        private var database: PostgreSQL.Database { get throws(PostgreSQL.Error) { try PostgreSQL.Test.Database.database } }
 
-        private var counts: Traffic.Database { Traffic.Database(database, zone: zone) }
+        private var counts: Traffic.Database { get throws(PostgreSQL.Error) { Traffic.Database(try database, zone: zone) } }
 
         @Test
         func `migrating makes the eight columns, and running it again changes nothing`() async throws {
