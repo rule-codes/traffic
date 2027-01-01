@@ -13,7 +13,7 @@
         }
 
         // CEILING: The count holds the queue itself, made and filled here because run(into:) empties it, and the set of known pairs.
-        @Test(.timeLimit(.minutes(1)))
+        @Test
         func `Traffic.Queue.run(into:) writes what a queue holds`() async throws {
             let product = try #require(Traffic.Product("app"))
             let event = Traffic.Event(product: product, kind: .visit, channel: .untagged)

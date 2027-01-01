@@ -12,8 +12,8 @@ struct `Traffic.Limit Tests` {
 
     @Test
     func `each caller gets a bounded number a minute, and again after it`() async throws {
-        let limit = Traffic.Limit<ContinuousClock.Instant>(try Throttle(2, per: .seconds(60)))
-        let start = ContinuousClock.now
+        let limit = Traffic.Limit<Moment>(try Throttle(2, per: .seconds(60)))
+        let start = Moment(.zero)
         #expect(await limit.admits(Self.caller("a"), at: start))
         #expect(await limit.admits(Self.caller("a"), at: start))
         #expect(await limit.admits(Self.caller("a"), at: start) == false)

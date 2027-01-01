@@ -77,7 +77,7 @@ struct `Traffic.Queue Tests` {
     @Test
     func `a count the store refuses is dropped, and the next is written`() async {
         let store = Memory(failing: 1)
-        await Self.queue(of: [Self.event("x"), Self.event("y")]).run(into: store, clock: ContinuousClock()) { _ in }
+        await Self.queue(of: [Self.event("x"), Self.event("y")]).run(into: store, clock: Readings([])) { _ in }
         #expect(await store.counted.map(\.channel.slug) == ["y"])
     }
 
@@ -88,7 +88,7 @@ struct `Traffic.Queue Tests` {
             Self.event("x"), Self.event("z"), Self.event("spam-1"), Self.event("spam-2", host: "spam.example"),
             Self.event("untagged", host: "spam.example"), Self.event("z"),
         ]
-        await Self.queue(of: events).run(into: store, cap: 3, clock: ContinuousClock()) { _ in }
+        await Self.queue(of: events).run(into: store, cap: 3, clock: Readings([])) { _ in }
         let counted = await store.counted.map { [$0.channel.slug, $0.source.name] }
         #expect(counted == [["x", ""], ["z", ""], ["overflow", ""], ["overflow", ""], ["untagged", ""], ["z", ""]])
     }
