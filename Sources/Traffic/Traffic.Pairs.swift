@@ -19,7 +19,7 @@ extension Traffic.Pairs {
         if known.contains(pair) {
             return event
         }
-        if Cardinal(UInt(known.count)) < cap {
+        if Cardinal(counting: known) < cap {
             known.insert(pair)
             return event
         }
