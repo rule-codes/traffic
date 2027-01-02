@@ -12,6 +12,7 @@
     import Time
     import Traffic
     import Traffic_PostgreSQL
+    import Traffic_Test_Support
 
     private let product = Traffic.Product("app")!
 
@@ -57,6 +58,14 @@
         private var database: PostgreSQL.Database { get throws(PostgreSQL.Error) { try PostgreSQL.Test.Database.database } }
 
         private var counts: Traffic.Database { get throws(PostgreSQL.Error) { Traffic.Database(try database, zone: zone) } }
+
+        @Test
+        func `the database keeps the laws of a store`() async throws {
+            try await counts.migrate(legacy: product)
+            let event = Traffic.Event(product: product, kind: .visit, channel: .untagged)
+            #expect(try await Traffic.Laws.counts(counts, event))
+            #expect(try await Traffic.Laws.distinct(counts, event))
+        }
 
         @Test
         func `migrating makes the eight columns, and running it again changes nothing`() async throws {

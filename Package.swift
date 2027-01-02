@@ -14,6 +14,7 @@ let package = Package(
     products: [
         .library(name: "Traffic", targets: ["Traffic"]),
         .library(name: "Traffic PostgreSQL", targets: ["Traffic PostgreSQL"]),
+        .library(name: "Traffic Test Support", targets: ["Traffic Test Support"]),
     ],
     traits: [
         .trait(name: "PostgreSQL", description: "Traffic PostgreSQL: the counts in the tables and views of a PostgreSQL database")
@@ -65,10 +66,17 @@ let package = Package(
                 .product(name: "Time", package: "time", condition: .when(traits: ["PostgreSQL"])),
             ]
         ),
+        .target(
+            name: "Traffic Test Support",
+            dependencies: [
+                .target(name: "Traffic")
+            ]
+        ),
         .testTarget(
             name: "Traffic Tests",
             dependencies: [
                 .target(name: "Traffic"),
+                .target(name: "Traffic Test Support"),
                 .product(name: "Cardinal", package: "cardinal"),
                 .product(name: "IETF RFC 9110", package: "ietf-rfc-9110"),
                 .product(name: "Throttle", package: "throttle"),
@@ -78,6 +86,7 @@ let package = Package(
             name: "Traffic PostgreSQL Tests",
             dependencies: [
                 .target(name: "Traffic"),
+                .target(name: "Traffic Test Support"),
                 .target(name: "Traffic PostgreSQL"),
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["PostgreSQL"])),
                 .product(name: "ISO 4217", package: "iso-4217", condition: .when(traits: ["PostgreSQL"])),
