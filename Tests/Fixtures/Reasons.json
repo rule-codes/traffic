@@ -8,7 +8,7 @@
   },
   {
     "place": "Sources/Traffic/Traffic.Queue.swift run index",
-    "digest": "272cddd546fcd2ac-fbf62b2d7e2be32f",
+    "digest": "570dd35c75c107cc-1401e8294971b504",
     "claim": "precondition",
     "reason": "Both instants are readings of the one clock the caller gives, whose distance its own type must be able to count: InstantProtocol fixes duration(to:), which can neither throw nor return nothing. An exit test holds the boundary.",
     "writer": 10092
